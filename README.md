@@ -251,6 +251,7 @@ system-optimizer/
     ├── inspect-windows.sh            # Smoke test for Windows-specific targets on Windows runners
     ├── json-escape.sh                # Validates JSON escaping for quotes, backslashes & control chars
     ├── target-aliases.sh             # Validates canonical_target aliases & cross-script parity
+    ├── target-registry.sh            # Validates single target registry functions in scripts/lib.sh
     ├── repo-consistency.sh           # Validates SKILL.md frontmatter, script modes & target inventory sync
     └── windows-baseline.sh           # Manual helper to run all probes on a Windows host (Git Bash)
 ```
@@ -266,6 +267,7 @@ bash tests/json-escape.sh
 bash tests/inspect-smoke.sh
 bash tests/drift-check-smoke.sh
 bash tests/target-aliases.sh
+bash tests/target-registry.sh
 bash tests/repo-consistency.sh
 bash tests/inspect-windows.sh   # Runs on Windows (Git Bash)
 ```

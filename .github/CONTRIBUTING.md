@@ -23,6 +23,7 @@ bash tests/json-escape.sh
 bash tests/inspect-smoke.sh
 bash tests/drift-check-smoke.sh
 bash tests/target-aliases.sh
+bash tests/target-registry.sh
 bash tests/repo-consistency.sh
 bash tests/inspect-windows.sh   # Run on Windows (Git Bash) when modifying Windows checks
 ```

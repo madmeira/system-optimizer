@@ -227,49 +227,183 @@ find_wslconfig() {
   return 1
 }
 
-# Resolve any target name or alias to its canonical target name.
+# --- Single Target Registry (canonical names, aliases, binary candidates, baselines) ---
+declare -A _SO_TARGET_KIND=()      # cli | non-cli | domain
+declare -A _SO_TARGET_BINS=()      # space-separated binary candidates (empty for domain / dir-only targets)
+declare -A _SO_TARGET_BASELINE=()  # verified major.minor baseline for tool-drift-check.sh
+declare -A _SO_TARGET_ALIASES=()   # alias -> canonical_name
+_SO_DRIFT_TARGETS=()               # ordered canonical targets tracked by tool-drift-check.sh
+_SO_ALL_KNOWN_TARGETS=()           # ordered all registered canonical targets
+
+_register_target() {
+  local name="$1" kind="$2" bins="$3" baseline="$4" aliases="${5:-}" a
+  _SO_TARGET_KIND["$name"]="$kind"
+  _SO_TARGET_BINS["$name"]="$bins"
+  _SO_TARGET_BASELINE["$name"]="$baseline"
+  _SO_ALL_KNOWN_TARGETS+=("$name")
+  if [[ "$kind" == "cli" && -n "$baseline" ]]; then
+    _SO_DRIFT_TARGETS+=("$name")
+  fi
+  for a in $aliases; do
+    _SO_TARGET_ALIASES["$a"]="$name"
+  done
+}
+
+# Domains
+_register_target "system"           "domain" "" "" "os"
+_register_target "security"         "domain" "" "" "hardening audit"
+_register_target "full"             "domain" "" "" "all"
+_register_target "kernel"           "domain" "" "" "sysctl"
+_register_target "sysctl-security"  "domain" "" "" ""
+_register_target "storage"          "domain" "" "" "disk filesystem"
+_register_target "memory"           "domain" "" "" "swap zram"
+_register_target "cpu"              "domain" "" "" "governor power"
+_register_target "boot"             "domain" "" "" "systemd startup"
+_register_target "firewall"         "domain" "" "" "ufw nftables firewalld"
+_register_target "defender"         "domain" "" "" ""
+_register_target "ssh"              "domain" "" "" "sshd"
+_register_target "execution-policy" "domain" "" "" ""
+_register_target "uac"              "domain" "" "" ""
+_register_target "network"          "domain" "" "" "net"
+_register_target "sandboxing"       "domain" "" "" "systemd-security"
+_register_target "package-audit"    "domain" "" "" "pkg-audit supply-chain"
+
+# Non-CLI / GUI / OS-Shell targets
+_register_target "bash"             "non-cli" "bash" "" ""
+_register_target "windows-terminal" "non-cli" "wt" "" "wt"
+_register_target "makepkg"          "non-cli" "makepkg" "" ""
+_register_target "kde-plasma"       "non-cli" "plasmashell kwin_wayland kwin_x11" "" "kde plasmashell kwin_wayland kwin_x11"
+_register_target "baloo"            "non-cli" "balooctl6" "" ""
+_register_target "winget"           "non-cli" "winget" "" ""
+_register_target "powertoys"        "non-cli" "" "" ""
+_register_target "chrome"           "non-cli" "google-chrome-stable google-chrome chromium" "" "google-chrome google-chrome-stable chromium"
+_register_target "edge"             "non-cli" "microsoft-edge-stable microsoft-edge msedge" "" "msedge microsoft-edge microsoft-edge-stable"
+_register_target "brave"            "non-cli" "brave-browser brave brave-bin" "" "brave-browser brave-bin"
+_register_target "firefox"          "non-cli" "firefox" "" "mozilla-firefox"
+_register_target "librewolf"        "non-cli" "librewolf" "" ""
+_register_target "falkon"           "non-cli" "falkon" "" ""
+_register_target "dolphin"          "non-cli" "dolphin" "" ""
+_register_target "kate"             "non-cli" "kate" "" ""
+_register_target "konsole"          "non-cli" "konsole" "" ""
+_register_target "stremio"          "non-cli" "stremio stremio-linux-shell stremio-shell-ng" "" "stremio-linux-shell stremio-shell stremio-shell-ng stremio-enhanced com.stremio.Stremio"
+
+# CLI targets with verified drift baselines (preserve tool-drift-check.sh order)
+_register_target "mise"        "cli" "mise"           "2026.11" "rtx mise-en-place"
+_register_target "pi"          "cli" "pi"             "1.5"     "pi-agent agent"
+_register_target "antigravity" "cli" "agy antigravity" "1.5"    "agy antigravity-cli antigravity-ide"
+_register_target "topgrade"    "cli" "topgrade"       "17.16"   ""
+_register_target "neovim"      "cli" "nvim neovim"    "0.12"    "nvim"
+_register_target "herdr"       "cli" "herdr"          "0.9"     ""
+_register_target "lazygit"     "cli" "lazygit"        "0.66"    ""
+_register_target "fzf"         "cli" "fzf"            "0.75"    ""
+_register_target "cargo"       "cli" "cargo"          "1.100"   "rust rustc"
+_register_target "python"      "cli" "python python3" "3.15"    "python3 py"
+_register_target "uv"          "cli" "uv"             "0.13"    ""
+_register_target "git"         "cli" "git"            "2.56"    ""
+_register_target "gh"          "cli" "gh"             "2.104"   "github-cli"
+_register_target "starship"    "cli" "starship"       "1.27"    ""
+_register_target "zoxide"      "cli" "zoxide"         "0.10"    ""
+_register_target "ripgrep"     "cli" "rg ripgrep"     "15.2"    "rg"
+_register_target "fd"          "cli" "fd fdfind"      "10.5"    "fdfind"
+_register_target "eza"         "cli" "eza"            "0.23"    ""
+_register_target "bat"         "cli" "bat batcat"     "0.26"    "batcat"
+_register_target "mpv"         "cli" "mpv"            "0.42"    ""
+_register_target "ffmpeg"      "cli" "ffmpeg"         "9.0"     "ffprobe"
+_register_target "zstd"        "cli" "zstd"           "1.5"     ""
+_register_target "yt-dlp"      "cli" "yt-dlp"         "2026.10" "yt_dlp ytdlp"
+_register_target "syncthing"   "cli" "syncthing"      "2.1"     ""
+_register_target "podman"      "cli" "podman"         "6.2"     ""
+_register_target "docker"      "cli" "docker"         "28.0"    ""
+_register_target "lazydocker"  "cli" "lazydocker"     "0.25"    ""
+_register_target "flatpak"     "cli" "flatpak"        "1.18"    ""
+_register_target "pacman"      "cli" "pacman"         "7.1"     ""
+_register_target "yay"         "cli" "yay paru"       "13.1"    "paru"
+_register_target "paccache"    "cli" "paccache"       "1.13"    "pacman-contrib"
+_register_target "btop"        "cli" "btop btop4win"  "1.4"     "btop4win"
+_register_target "htop"        "cli" "htop"           "3.5"     ""
+_register_target "sqlite3"     "cli" "sqlite3"        "3.54"    "sqlite"
+_register_target "rustdesk"    "cli" "rustdesk"       "1.5"     ""
+_register_target "controld"    "cli" "ctrld controld" "1.5"     "ctrld"
+_register_target "pwsh"        "cli" "pwsh"           "7.6"     "powershell"
+_register_target "wsl"         "cli" "wsl.exe wsl"    "2.6"     ""
+
+# Resolve a target name or alias to its canonical target name.
 canonical_target() {
   local t="${1:-}"
   [[ -n "$t" ]] || return 0
-  case "$t" in
-    os) echo "system" ;;
-    hardening|audit) echo "security" ;;
-    all) echo "full" ;;
-    sysctl) echo "kernel" ;;
-    disk|filesystem) echo "storage" ;;
-    swap|zram) echo "memory" ;;
-    governor|power) echo "cpu" ;;
-    systemd|startup) echo "boot" ;;
-    ufw|nftables|firewalld) echo "firewall" ;;
-    sshd) echo "ssh" ;;
-    net) echo "network" ;;
-    systemd-security) echo "sandboxing" ;;
-    pkg-audit|supply-chain) echo "package-audit" ;;
-    wt) echo "windows-terminal" ;;
-    kde|plasmashell|kwin_wayland|kwin_x11) echo "kde-plasma" ;;
-    google-chrome|google-chrome-stable|chromium) echo "chrome" ;;
-    msedge|microsoft-edge|microsoft-edge-stable) echo "edge" ;;
-    brave-browser|brave-bin) echo "brave" ;;
-    mozilla-firefox) echo "firefox" ;;
-    stremio-linux-shell|stremio-shell|stremio-shell-ng|stremio-enhanced|com.stremio.Stremio) echo "stremio" ;;
-    rtx|mise-en-place) echo "mise" ;;
-    pi-agent|agent) echo "pi" ;;
-    agy|antigravity-cli|antigravity-ide) echo "antigravity" ;;
-    nvim) echo "neovim" ;;
-    rust|rustc) echo "cargo" ;;
-    python3|py) echo "python" ;;
-    github-cli) echo "gh" ;;
-    rg) echo "ripgrep" ;;
-    fdfind) echo "fd" ;;
-    batcat) echo "bat" ;;
-    ffprobe) echo "ffmpeg" ;;
-    yt_dlp|ytdlp) echo "yt-dlp" ;;
-    paru) echo "yay" ;;
-    pacman-contrib) echo "paccache" ;;
-    btop4win) echo "btop" ;;
-    sqlite) echo "sqlite3" ;;
-    ctrld) echo "controld" ;;
-    powershell) echo "pwsh" ;;
-    *) printf '%s\n' "$t" ;;
-  esac
+  printf '%s\n' "${_SO_TARGET_ALIASES[$t]:-$t}"
+}
+
+target_is_known() {
+  local c
+  c="$(canonical_target "${1:-}")"
+  [[ -n "$c" && -n "${_SO_TARGET_KIND[$c]:-}" ]]
+}
+
+target_is_cli() {
+  local c
+  c="$(canonical_target "${1:-}")"
+  [[ -n "$c" && "${_SO_TARGET_KIND[$c]:-}" == "cli" ]]
+}
+
+target_is_non_cli() {
+  local c
+  c="$(canonical_target "${1:-}")"
+  [[ -n "$c" && ( "${_SO_TARGET_KIND[$c]:-}" == "non-cli" || "${_SO_TARGET_KIND[$c]:-}" == "domain" ) ]]
+}
+
+target_binaries() {
+  local c
+  c="$(canonical_target "${1:-}")"
+  [[ -n "$c" ]] || return 0
+  printf '%s\n' "${_SO_TARGET_BINS[$c]:-}"
+}
+
+target_baseline() {
+  local c
+  c="$(canonical_target "${1:-}")"
+  [[ -n "$c" ]] || return 0
+  printf '%s\n' "${_SO_TARGET_BASELINE[$c]:-}"
+}
+
+target_all_known() {
+  printf '%s\n' "${_SO_ALL_KNOWN_TARGETS[@]}"
+}
+
+# Print the first installed binary path for target $1 (using registry candidates, or command -v for unknown tools).
+target_find_binary() {
+  local raw="${1:-}" c bins b p
+  [[ -n "$raw" ]] || return 1
+  c="$(canonical_target "$raw")"
+  if target_is_known "$c"; then
+    bins="${_SO_TARGET_BINS[$c]:-}"
+    for b in $bins; do
+      if p="$(command -v -- "$b" 2>/dev/null)"; then
+        printf '%s\n' "$p"
+        return 0
+      fi
+    done
+    if [[ "$c" == "antigravity" && -x "$HOME/.local/bin/agy" ]]; then
+      printf '%s\n' "$HOME/.local/bin/agy"
+      return 0
+    fi
+    return 1
+  fi
+  p="$(command -v -- "$raw" 2>/dev/null || true)"
+  if [[ -n "$p" ]]; then
+    printf '%s\n' "$p"
+    return 0
+  fi
+  return 1
+}
+
+# Print the ordered CLI targets tracked by tool-drift-check.sh (one per line).
+target_drift_list() {
+  local t
+  for t in "${_SO_DRIFT_TARGETS[@]}"; do
+    if [[ "$t" == "wsl" ]] && ! is_windows && ! find_wslconfig >/dev/null 2>&1; then
+      continue
+    fi
+    printf '%s\n' "$t"
+  done
 }
