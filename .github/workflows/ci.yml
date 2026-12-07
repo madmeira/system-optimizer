@@ -101,6 +101,10 @@ jobs:
         shell: bash
         run: bash tests/drift-check-smoke.sh
 
+      - name: Target Alias Resolution & Cross-Script Parity Test
+        shell: bash
+        run: bash tests/target-aliases.sh
+
       - name: Repository & Skill Metadata Consistency Test
         shell: bash
         run: bash tests/repo-consistency.sh

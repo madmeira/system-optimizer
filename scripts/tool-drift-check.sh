@@ -70,30 +70,6 @@ extract_first_semver_str() {
   fi
 }
 
-resolve_alias() {
-  case "$1" in
-    rg) echo "ripgrep" ;;
-    nvim) echo "neovim" ;;
-    ctrld) echo "controld" ;;
-    python3|py) echo "python" ;;
-    yt_dlp|ytdlp) echo "yt-dlp" ;;
-    sqlite) echo "sqlite3" ;;
-    fdfind) echo "fd" ;;
-    batcat) echo "bat" ;;
-    paru) echo "yay" ;;
-    powershell) echo "pwsh" ;;
-    pacman-contrib) echo "paccache" ;;
-    btop4win) echo "btop" ;;
-    agy|antigravity-cli|antigravity-ide) echo "antigravity" ;;
-    chromium|google-chrome|google-chrome-stable) echo "chrome" ;;
-    msedge|microsoft-edge) echo "edge" ;;
-    brave-browser|brave-bin) echo "brave" ;;
-    ffprobe) echo "ffmpeg" ;;
-    stremio-linux-shell|stremio-shell|stremio-shell-ng|stremio-enhanced|com.stremio.Stremio) echo "stremio" ;;
-    *) echo "$1" ;;
-  esac
-}
-
 is_non_cli_target() {
   case "$1" in
     system|security|full|kernel|sysctl|sysctl-security|storage|disk|filesystem|memory|swap|zram|cpu|governor|power|boot|systemd|startup|firewall|ufw|nftables|firewalld|defender|ssh|sshd|execution-policy|uac|network|net|sandboxing|systemd-security|package-audit|pkg-audit|supply-chain|bash|windows-terminal|wt|makepkg|kde|kde-plasma|baloo|winget|powertoys|chrome|edge|brave|firefox|librewolf|falkon|dolphin|kate|konsole|stremio)
@@ -840,7 +816,7 @@ TARGETS=()
 skipped_domain_targets=()
 if [[ ${#POSITIONAL[@]} -gt 0 ]]; then
   for raw_t in "${POSITIONAL[@]}"; do
-    canon="$(resolve_alias "$raw_t")"
+    canon="$(canonical_target "$raw_t")"
     if is_non_cli_target "$canon"; then
       skipped_domain_targets+=("$raw_t")
       continue
