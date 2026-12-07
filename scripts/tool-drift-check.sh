@@ -63,10 +63,6 @@ run_bounded() {
   fi
 }
 
-clean_output() {
-  sed $'s/\033\\[[0-9;]*[a-zA-Z]//g' | tr -d '\r'
-}
-
 extract_first_semver_str() {
   local s="$1"
   if [[ "$s" =~ ([0-9]+\.[0-9]+(\.[0-9]+)?) ]]; then
@@ -195,17 +191,9 @@ find_windows_appdata() {
   local sub="$2"
   local candidates=()
   if [[ "$kind" == "Roaming" && -n "${APPDATA:-}" ]]; then
-    if command -v cygpath >/dev/null 2>&1; then
-      candidates+=("$(cygpath -u "$APPDATA" 2>/dev/null)/$sub")
-    else
-      candidates+=("$APPDATA/$sub")
-    fi
+    candidates+=("$(win_path_unix "$APPDATA")/$sub")
   elif [[ "$kind" == "Local" && -n "${LOCALAPPDATA:-}" ]]; then
-    if command -v cygpath >/dev/null 2>&1; then
-      candidates+=("$(cygpath -u "$LOCALAPPDATA" 2>/dev/null)/$sub")
-    else
-      candidates+=("$LOCALAPPDATA/$sub")
-    fi
+    candidates+=("$(win_path_unix "$LOCALAPPDATA")/$sub")
   fi
   candidates+=("$HOME/AppData/$kind/$sub")
   local c
@@ -215,48 +203,11 @@ find_windows_appdata() {
   return 1
 }
 
-find_wslconfig() {
-  local candidates=("$HOME/.wslconfig")
-  if [[ -n "${USERPROFILE:-}" ]]; then
-    if command -v cygpath >/dev/null 2>&1; then
-      candidates+=("$(cygpath -u "$USERPROFILE" 2>/dev/null)/.wslconfig")
-    fi
-    candidates+=("$USERPROFILE/.wslconfig")
-  fi
-  local c
-  for c in "${candidates[@]}"; do
-    [[ -f "$c" ]] && { echo "$c"; return 0; }
-  done
-  return 1
-}
-
 # SIGPIPE-safe uncommented regex search on a single file (no grep|grep pipeline).
 uncommented_match() {
   local file="$1" pat="$2" comment_re="${3:-^[[:space:]]*#}"
   [[ -r "$file" ]] || return 1
   awk -v c="$comment_re" -v p="$pat" '$0 !~ c && $0 ~ p { found=1; exit } END { exit !found }' "$file" 2>/dev/null
-}
-
-# Return 0 if any .lua file under $1 sets automatic_installation inside a mason-lspconfig spec/setup block.
-has_mason_lspconfig_deprecated() {
-  local dir="$1" f
-  while IFS= read -r f; do
-    [[ -f "$f" ]] || continue
-    if awk '
-      /^[[:space:]]*--/ { next }
-      {
-        line = $0
-        sub(/[[:space:]]*--.*$/, "", line)
-        if (line ~ /mason-lspconfig/) { in_mlsp = 1 }
-        else if (line ~ /["'\''][[:alnum:]_.-]+\/[[:alnum:]_.-]+["'\'']/ || line ~ /mason-(tool-installer|nvim-dap|null-ls)/) { in_mlsp = 0 }
-        if (in_mlsp && line ~ /automatic_installation[[:space:]]*=/) { found = 1; exit }
-      }
-      END { exit !found }
-    ' "$f" 2>/dev/null; then
-      return 0
-    fi
-  done < <(grep -RIl --include='*.lua' --exclude-dir=.git 'automatic_installation' "$dir" 2>/dev/null || true)
-  return 1
 }
 probe_target() {
   local target="$1"
@@ -298,7 +249,7 @@ probe_target() {
       for py_cand in python3 python; do
         if command -v "$py_cand" >/dev/null 2>&1; then
           raw_ver=$(run_bounded "$py_cand" --version 2>&1 || true)
-          raw_ver=$(printf '%s' "$raw_ver" | clean_output || true)
+          raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
           if [[ "$raw_ver" =~ Python[[:space:]]+([0-9]+\.[0-9]+(\.[0-9]+)?) ]]; then
             bin="$py_cand"
             version="${BASH_REMATCH[1]}"
@@ -357,13 +308,13 @@ probe_target() {
         done
         if [[ -z "$version" ]]; then
           raw_ver=$(run_bounded "$bin" --version 2>&1 || true)
-          raw_ver=$(printf '%s' "$raw_ver" | clean_output || true)
+          raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
           version=$(extract_first_semver_str "$raw_ver")
         fi
         ;;
       lazygit)
         raw_ver=$(run_bounded "$bin" --version 2>&1 || true)
-        raw_ver=$(printf '%s' "$raw_ver" | clean_output || true)
+        raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
         if [[ "$raw_ver" =~ version=([0-9]+\.[0-9]+(\.[0-9]+)?) ]]; then
           version="${BASH_REMATCH[1]}"
         else
@@ -372,28 +323,28 @@ probe_target() {
         ;;
       mpv)
         raw_ver=$(run_bounded "$bin" --no-config --version 2>&1 || true)
-        raw_ver=$(printf '%s' "$raw_ver" | clean_output || true)
+        raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
         version=$(extract_first_semver_str "$raw_ver")
         ;;
       ffmpeg)
         # ffmpeg only accepts the single-dash -version; release builds print "n9.0.2" or "9.0.2"
         raw_ver=$(run_bounded "$bin" -hide_banner -version 2>&1 || true)
-        raw_ver=$(printf '%s' "$raw_ver" | clean_output | head -n 1 || true)
+        raw_ver=$(printf '%s' "$raw_ver" | strip_ansi | head -n 1 || true)
         version=$(extract_first_semver_str "$raw_ver")
         ;;
       yt-dlp)
         raw_ver=$(run_bounded "$bin" --ignore-config --version 2>&1 || true)
-        raw_ver=$(printf '%s' "$raw_ver" | clean_output || true)
+        raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
         version=$(extract_first_semver_str "$raw_ver")
         ;;
       sqlite3)
         raw_ver=$(run_bounded "$bin" -batch -init /dev/null --version 2>&1 || true)
-        raw_ver=$(printf '%s' "$raw_ver" | clean_output || true)
+        raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
         version=$(extract_first_semver_str "$raw_ver")
         ;;
       controld)
         raw_ver=$(run_bounded "$bin" --version 2>&1 || true)
-        raw_ver=$(printf '%s' "$raw_ver" | clean_output || true)
+        raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
         version=$(extract_first_semver_str "$raw_ver")
         ;;
       wsl)
@@ -409,7 +360,7 @@ probe_target() {
         ;;
       *)
         raw_ver=$(run_bounded "$bin" --version 2>&1 || true)
-        raw_ver=$(printf '%s' "$raw_ver" | clean_output || true)
+        raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
         version=$(extract_first_semver_str "$raw_ver")
         ;;
     esac
@@ -441,8 +392,8 @@ probe_target() {
     mise)
       local err_file="$out_dir/mise.err"
       out_cap=$(run_bounded "$bin" settings ls --all 2>"$err_file" || true)
-      out_cap=$(printf '%s' "$out_cap" | clean_output || true)
-      err_cap=$(clean_output < "$err_file" 2>/dev/null || true)
+      out_cap=$(printf '%s' "$out_cap" | strip_ansi || true)
+      err_cap=$(strip_ansi < "$err_file" 2>/dev/null || true)
       if [[ "$out_cap" != *"download_cache"* ]]; then
         schema_drift=true
         schema_ok="false"
@@ -493,7 +444,7 @@ probe_target() {
       ;;
     antigravity)
       out_cap=$(run_bounded "$bin" --help 2>&1 || true)
-      out_cap=$(printf '%s' "$out_cap" | clean_output || true)
+      out_cap=$(printf '%s' "$out_cap" | strip_ansi || true)
       if [[ "$out_cap" != *"--sandbox"* || "$out_cap" != *"plugin"* || "$out_cap" != *"mcp"* ]]; then
         schema_drift=true
         schema_ok="false"
@@ -502,7 +453,7 @@ probe_target() {
       ;;
     herdr)
       out_cap=$(run_bounded "$bin" --default-config 2>&1 || true)
-      out_cap=$(printf '%s' "$out_cap" | clean_output || true)
+      out_cap=$(printf '%s' "$out_cap" | strip_ansi || true)
       if [[ "$out_cap" != *"[ui.toast]"* || "$out_cap" != *"resume_agents_on_restore"* ]]; then
         schema_drift=true
         schema_ok="false"
@@ -515,7 +466,7 @@ probe_target() {
       if [[ -n "$herdr_cfg" ]]; then
         rc=0
         out_cap=$(run_bounded "$bin" config check 2>&1) || rc=$?
-        out_cap=$(printf '%s' "$out_cap" | clean_output || true)
+        out_cap=$(printf '%s' "$out_cap" | strip_ansi || true)
         if [[ "$rc" -ne 0 ]] || grep -qiE '^[[:space:]]*(\[?(warn|warning|error)\]?:|deprecated)' <<< "$out_cap"; then
           deprecated_cfg=true
           findings+=("herdr config check reported: $(printf '%s' "$out_cap" | tr '\n' ' ' | sed 's/[[:space:]]\+$//')")
@@ -524,7 +475,7 @@ probe_target() {
       ;;
     starship)
       out_cap=$(run_bounded "$bin" print-config --default 2>&1 || true)
-      out_cap=$(printf '%s' "$out_cap" | clean_output || true)
+      out_cap=$(printf '%s' "$out_cap" | strip_ansi || true)
       if [[ "$out_cap" != *"[mise]"* ]]; then
         schema_drift=true
         schema_ok="false"

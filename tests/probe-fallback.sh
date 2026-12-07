@@ -444,6 +444,28 @@ got="$(run_ps 'x')"
 [[ "$(power_plan_name 'no parentheses here')" == "no parentheses here" ]] || fail "power_plan_name without parentheses"
 ok "run_ps strips carriage returns and power_plan_name returns the plan name"
 
+# shared lib.sh helpers: strip_ansi, has_mason_lspconfig_deprecated, win_path_unix, find_wslconfig
+stripped_ansi="$(printf 'a\0\033[32mok\033[0m\r\n' | strip_ansi)"
+[[ "$stripped_ansi" == "aok" || "$stripped_ansi" == $'aok\n' ]] || fail "strip_ansi unexpected output: $(printf '%q' "$stripped_ansi")"
+mkdir -p "$WORK/nvim_bad/lua/plugins" "$WORK/nvim_ok/lua/plugins" "$WORK/wslhome"
+cat > "$WORK/nvim_bad/lua/plugins/lsp.lua" <<'EOF'
+return { { "mason-org/mason-lspconfig.nvim", opts = { automatic_installation = true } } }
+EOF
+cat > "$WORK/nvim_ok/lua/plugins/lsp.lua" <<'EOF'
+return {
+  { "WhoIsSethDaniel/mason-tool-installer.nvim", opts = { automatic_installation = false } },
+  { "mason-org/mason-lspconfig.nvim", opts = { automatic_enable = false } },
+}
+EOF
+has_mason_lspconfig_deprecated "$WORK/nvim_bad" || fail "has_mason_lspconfig_deprecated missed deprecated spec"
+if has_mason_lspconfig_deprecated "$WORK/nvim_ok"; then fail "has_mason_lspconfig_deprecated false positive on mason-tool-installer"; fi
+[[ -z "$(win_path_unix "")" ]] || fail "win_path_unix non-empty on empty input"
+[[ "$(win_path_unix 'C:\Users\test\cfg.toml')" == */Users/test/cfg.toml ]] || fail "win_path_unix did not normalize slashes"
+touch "$WORK/wslhome/.wslconfig"
+[[ "$(HOME="$WORK/wslhome" USERPROFILE="$WORK/wslhome" find_wslconfig || true)" == "$WORK/wslhome/.wslconfig" ]] || fail "find_wslconfig failed"
+[[ "$(HOME="$WORK/wslhome" USERPROFILE="$WORK/wslhome" wslconfig_candidates | grep -cF "$WORK/wslhome/.wslconfig" || true)" -eq 1 ]] || fail "wslconfig_candidates did not deduplicate"
+ok "shared lib.sh helpers (strip_ansi, mason check, win_path_unix, find_wslconfig) work"
+
 # system-probe NTFS TRIM regex must require = 1 for Disabled (never classify "DisableDeleteNotify = 0" without "NTFS " as Disabled)
 if grep -qF 'elseif ($out -match "DisableDeleteNotify")' "$ROOT/scripts/system-probe.sh"; then
   fail "system-probe.sh still classifies bare 'DisableDeleteNotify = 0' as Disabled"
