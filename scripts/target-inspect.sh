@@ -445,11 +445,13 @@ infer_theme() {
   echo ""
 }
 
-echo "=== Target Inspection: $target ==="
+raw_target="$target"
+target="$(canonical_target "$raw_target")"
+echo "=== Target Inspection: $raw_target ==="
 
 # 1. System Domains Handling
 case "$target" in
-  kernel|sysctl|sysctl-security)
+  kernel|sysctl-security)
     if is_windows; then
       echo "Category: System Core / Windows NT Kernel & Subsystems"
       os_ver=$(run_ps '(Get-CimInstance Win32_OperatingSystem).Version' 2>/dev/null || uname -r)
@@ -483,7 +485,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  storage|disk|filesystem)
+  storage)
     echo "Category: System Core / Storage & Filesystem"
     if is_windows; then
       echo "Mounted Volumes & Free Space:"
@@ -534,7 +536,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  memory|swap|zram)
+  memory)
     echo "Category: System Core / Memory & Paging"
     if is_windows; then
       mem_info=$(run_ps '
@@ -606,7 +608,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  cpu|governor|power)
+  cpu)
     echo "Category: System Core / CPU & Power Management"
     if is_windows; then
       cpu_name=$(run_ps '(Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()' 2>/dev/null || echo "unknown")
@@ -649,7 +651,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  boot|systemd|startup)
+  boot)
     echo "Category: System Core / Boot Performance & Startup Applications"
     if is_windows; then
       uptime_str=$(run_ps '
@@ -687,7 +689,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  firewall|ufw|nftables|firewalld|defender)
+  firewall|defender)
     echo "Category: Security / Firewall & Host Protection"
     if is_windows; then
       echo "Windows Defender Firewall Status:"
@@ -730,7 +732,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  ssh|sshd)
+  ssh)
     echo "Category: Security / SSH Configuration & Service"
     if is_windows; then
       sshd_svc=$(run_ps '(Get-Service -Name sshd -ErrorAction SilentlyContinue).Status' 2>/dev/null || echo "NotInstalled")
@@ -859,7 +861,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  windows-terminal|wt)
+  windows-terminal)
     echo "Category: Terminal Emulator / Windows Terminal"
     wt_bin=$(command -v wt 2>/dev/null || echo "")
     echo "Binary: ${wt_bin:-App Execution Alias (wt.exe)}"
@@ -969,7 +971,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  pwsh|powershell)
+  pwsh)
     echo "Category: Shell Environment / PowerShell"
     ps_bin=$(command -v pwsh 2>/dev/null || command -v powershell 2>/dev/null || echo "")
     echo "Binary: ${ps_bin:-unknown}"
@@ -1074,7 +1076,7 @@ case "$target" in
     echo "====================================="
     exit 0
     ;;
-  pi|pi-agent|agent)
+  pi)
     echo "Category: Agent Harness / Pi Coding Agent"
     pi_bin=$(command -v pi 2>/dev/null || echo "")
     echo "Binary: ${pi_bin:-unknown (running via wrapper/npx)}"
@@ -1214,7 +1216,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  antigravity|agy|antigravity-cli|antigravity-ide)
+  antigravity)
     echo "Category: Agent Harness / Google Antigravity (agy)"
     agy_bin=$(command -v agy 2>/dev/null || command -v antigravity 2>/dev/null || echo "")
     if [[ -z "$agy_bin" && -x "$HOME/.local/bin/agy" ]]; then
@@ -1399,7 +1401,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  controld|ctrld)
+  controld)
     echo "Category: Network & DNS / Control D Encrypted Resolver Daemon"
     ctrld_bin=$(command -v ctrld 2>/dev/null || command -v controld 2>/dev/null || echo "")
     echo "Binary: ${ctrld_bin:-Not installed}"
@@ -1588,7 +1590,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  stremio|stremio-linux-shell|stremio-shell|stremio-shell-ng|com.stremio.Stremio)
+  stremio)
     echo "Category: Streaming Media Center / Stremio"
     st_fp_info=""
     st_fp_ver=""
@@ -1954,7 +1956,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  mise|rtx)
+  mise)
     echo "Category: Polyglot Tool & Runtime Manager / mise"
     mise_bin=$(command -v mise 2>/dev/null || echo "")
     echo "Binary: ${mise_bin:-Not installed}"
@@ -2125,7 +2127,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  cargo|rust|rustc)
+  cargo)
     echo "Category: Toolchain & Package Manager / Cargo & Rust"
     cg_bin=$(command -v cargo 2>/dev/null || echo "")
     echo "Binary: ${cg_bin:-Not installed}"
@@ -2204,7 +2206,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  ripgrep|rg)
+  ripgrep)
     echo "Category: Search Utility / ripgrep (rg)"
     rg_bin=$(command -v rg 2>/dev/null || command -v ripgrep 2>/dev/null || echo "")
     echo "Binary: ${rg_bin:-Not installed}"
@@ -2403,7 +2405,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  neovim|nvim)
+  neovim)
     echo "Category: Modal Text Editor / Neovim"
     nv_bin=$(command -v nvim 2>/dev/null || command -v neovim 2>/dev/null || echo "")
     echo "Binary: ${nv_bin:-Not installed}"
@@ -2593,7 +2595,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  bat|batcat)
+  bat)
     echo "Category: Syntax Pager / bat"
     bat_bin=$(command -v bat 2>/dev/null || command -v batcat 2>/dev/null || echo "")
     echo "Binary: ${bat_bin:-Not installed}"
@@ -2998,7 +3000,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  gh|github-cli)
+  gh)
     echo "Category: Developer Tool / GitHub CLI (gh)"
     gh_bin=$(command -v gh 2>/dev/null || echo "")
     echo "Binary: ${gh_bin:-Not installed}"
@@ -3094,7 +3096,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  network|net)
+  network)
     echo "Category: System Core / Network"
     if is_windows; then
       echo "Active Adapters:"
@@ -3301,7 +3303,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  ffmpeg|ffprobe)
+  ffmpeg)
     echo "Category: Media Toolkit / FFmpeg"
     ff_bin=$(command -v ffmpeg 2>/dev/null || echo "")
     echo "Binary: ${ff_bin:-Not installed}"
@@ -3408,7 +3410,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  chrome|google-chrome|google-chrome-stable|chromium)
+  chrome)
     echo "Category: Web Browser / Google Chrome"
     if is_windows; then
       browser_report_win chrome.exe "$local_app_data/Google/Chrome/User Data" 'HKLM:\SOFTWARE\Policies\Google\Chrome'
@@ -3423,7 +3425,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  edge|msedge|microsoft-edge)
+  edge)
     echo "Category: Web Browser / Microsoft Edge"
     if is_windows; then
       browser_report_win msedge.exe "$local_app_data/Microsoft/Edge/User Data" 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
@@ -3438,7 +3440,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  brave|brave-browser|brave-bin)
+  brave)
     echo "Category: Web Browser / Brave Browser"
     if is_windows; then
       browser_report_win brave.exe "$local_app_data/BraveSoftware/Brave-Browser/User Data" 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'
@@ -3468,7 +3470,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  firefox|mozilla-firefox|librewolf)
+  firefox|librewolf)
     if [[ "$target" == "librewolf" ]]; then
       echo "Category: Web Browser / LibreWolf"
       ff_app="librewolf.exe"
@@ -3579,7 +3581,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  system|os)
+  system)
     echo "Category: System Meta-Target / Host Hardware & OS Baseline"
     script_dir="$(dirname "${BASH_SOURCE[0]}")"
     bash "$script_dir/hardware-probe.sh"
@@ -3588,14 +3590,14 @@ PY
     echo "====================================="
     exit 0
     ;;
-  security|hardening|audit)
+  security)
     echo "Category: Security Meta-Target / Defensive Posture Audit"
     script_dir="$(dirname "${BASH_SOURCE[0]}")"
     bash "$script_dir/security-audit.sh"
     echo "====================================="
     exit 0
     ;;
-  full|all)
+  full)
     echo "Category: System Meta-Target / Full Workstation Inspection Sweep"
     script_dir="$(dirname "${BASH_SOURCE[0]}")"
     bash "$script_dir/hardware-probe.sh"
@@ -3608,7 +3610,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  sandboxing|systemd-security)
+  sandboxing)
     echo "Category: Security / Service & Application Sandboxing"
     if is_windows; then
       hvci_state=$(run_ps '
@@ -3652,7 +3654,7 @@ PY
     echo "====================================="
     exit 0
     ;;
-  package-audit|pkg-audit|supply-chain)
+  package-audit)
     echo "Category: Security / Package Integrity & Vulnerability Audit"
     if is_windows; then
       if command -v winget >/dev/null 2>&1; then
@@ -3726,14 +3728,14 @@ PY
 esac
 
 case "$target" in
-  pacman|yay|paru|makepkg|paccache|pacman-contrib) echo "Category: Package Manager / Arch Linux Package & Build Stack" ;;
+  pacman|yay|makepkg|paccache) echo "Category: Package Manager / Arch Linux Package & Build Stack" ;;
   flatpak) echo "Category: Package Manager / Flatpak Sandboxed Applications" ;;
-  kde|kde-plasma|baloo) echo "Category: Desktop Environment / KDE Plasma & KWin" ;;
+  kde-plasma|baloo) echo "Category: Desktop Environment / KDE Plasma & KWin" ;;
   podman|docker|lazydocker) echo "Category: Containers / Container Runtime & Lazydocker" ;;
-  fd|fdfind) echo "Category: Search Utility / fd File Finder" ;;
-  btop|htop|btop4win) echo "Category: System Monitor / Resource & Process Viewer" ;;
+  fd) echo "Category: Search Utility / fd File Finder" ;;
+  btop|htop) echo "Category: System Monitor / Resource & Process Viewer" ;;
   syncthing) echo "Category: File Synchronization / Syncthing" ;;
-  python|python3) echo "Category: Language Runtime / Python" ;;
+  python) echo "Category: Language Runtime / Python" ;;
   uv) echo "Category: Python Package & Project Manager / uv" ;;
   sqlite3) echo "Category: Database CLI / SQLite3" ;;
   *) echo "Category: Package / Tool ($target)" ;;
@@ -3741,9 +3743,9 @@ esac
 
 binary_lookup="$target"
 case "$target" in
-  kde|kde-plasma) binary_lookup="plasmashell" ;;
+  kde-plasma) binary_lookup="plasmashell" ;;
   baloo) binary_lookup="balooctl6" ;;
-  pacman-contrib) binary_lookup="paccache" ;;
+  paccache) binary_lookup="paccache" ;;
   yay) binary_lookup="paru" ;;   # detect-targets.sh folds paru into yay: a paru-only host must still resolve
   fd) binary_lookup="fdfind" ;;
   btop) binary_lookup="btop4win" ;;
@@ -3814,7 +3816,7 @@ if [[ "$target" == "sqlite3" ]]; then
 else
   ver_flags=("--version" "-V" "-v" "version")
   # ffmpeg/ffprobe only accept the single-dash -version (and -v takes an argument)
-  [[ "$target" == ffmpeg || "$target" == ffprobe ]] && ver_flags=("-version")
+  [[ "$target" == ffmpeg ]] && ver_flags=("-version")
   for flag in "${ver_flags[@]}"; do
     if raw_ver=$("$bin_path" "$flag" 2>/dev/null </dev/null); then
       ver_out=$(printf '%s\n' "$raw_ver" | strip_ansi | awk 'NF && !found { out=$0; found=1 } END { if (found) printf "%s", out }')
@@ -3862,10 +3864,10 @@ config_candidates=(
 
 # Tool-specific known paths
 case "$target" in
-  pacman|yay|paru|makepkg|paccache|pacman-contrib)
+  pacman|yay|makepkg|paccache)
     config_candidates+=("/etc/pacman.conf" "/etc/makepkg.conf" "/etc/makepkg.conf.d" "${XDG_CONFIG_HOME:-$HOME/.config}/pacman/makepkg.conf" "$HOME/.makepkg.conf" "/etc/conf.d/pacman-contrib" "${XDG_CONFIG_HOME:-$HOME/.config}/yay/config.json")
     ;;
-  kde|kde-plasma)
+  kde-plasma)
     config_candidates+=("$HOME/.config/kdeglobals" "$HOME/.config/kwinrc" "$HOME/.config/baloofilerc")
     ;;
   flatpak)
@@ -3880,10 +3882,10 @@ case "$target" in
   docker)
     config_candidates+=("$HOME/.docker/config.json" "${XDG_CONFIG_HOME:-$HOME/.config}/docker/daemon.json" "/etc/docker/daemon.json")
     ;;
-  fd|fdfind)
+  fd)
     config_candidates+=("${XDG_CONFIG_HOME:-$HOME/.config}/fd/ignore" "$roaming_app_data/fd/ignore")
     ;;
-  btop|htop|btop4win)
+  btop|htop)
     config_candidates+=("${XDG_CONFIG_HOME:-$HOME/.config}/btop/btop.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/htop/htoprc" "$local_app_data/btop/btop.conf")
     ;;
   syncthing)
@@ -3894,7 +3896,7 @@ case "$target" in
     [[ -n "${UV_CONFIG_FILE:-}" ]] && config_candidates+=("$UV_CONFIG_FILE")
     config_candidates+=("${XDG_CONFIG_HOME:-$HOME/.config}/uv/uv.toml" "$roaming_app_data/uv/uv.toml" "/etc/uv/uv.toml")
     ;;
-  python|python3)
+  python)
     config_candidates+=("${PIP_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/pip/pip.conf}" "$roaming_app_data/pip/pip.ini" "${PYTHON_HISTORY:-${XDG_STATE_HOME:-$HOME/.local/state}/python_history}" "$HOME/.python_history")
     ;;
   sqlite3)
@@ -3924,7 +3926,7 @@ fi
 
 # Target-specific state inspection for Linux & cross-platform tools
 case "$target" in
-  python|python3)
+  python)
     echo "Active Python Environment:"
     py_ext=$("$bin_path" -c 'import os, sysconfig; print(os.path.exists(os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED")))' 2>/dev/null | tr -d '\r' || echo unknown)
     case "$py_ext" in
@@ -4010,7 +4012,7 @@ case "$target" in
       echo "  * ~/.sqliterc: [NOT CONFIGURED] (Recommend: .output /dev/null, PRAGMA foreign_keys = ON;, PRAGMA busy_timeout = 5000;, .output stdout, .headers on, .mode box)"
     fi
     ;;
-  pacman|yay|paru|makepkg|paccache|pacman-contrib)
+  pacman|yay|makepkg|paccache)
     echo "Active Arch Linux Package & Build Settings:"
     if [[ -r /etc/pacman.conf ]]; then
       echo "  * ParallelDownloads (/etc/pacman.conf): $(grep -E '^[[:space:]]*ParallelDownloads' /etc/pacman.conf 2>/dev/null | awk -F= '{print $2}' | tr -d ' ' || echo 'commented/disabled')"
@@ -4054,7 +4056,7 @@ case "$target" in
     fi
     echo "  * paccache.timer: $(first_line_or inactive systemctl is-active paccache.timer) ($(first_line_or disabled systemctl is-enabled paccache.timer))"
     ;;
-  kde|kde-plasma)
+  kde-plasma)
     echo "Active KDE Plasma & KWin Parameters:"
     if [[ -f "$HOME/.config/kdeglobals" ]]; then
       echo "  * AnimationDurationFactor: $(grep -E '^AnimationDurationFactor=' "$HOME/.config/kdeglobals" 2>/dev/null | cut -d= -f2 || echo 'default (1.0)')"
@@ -4178,7 +4180,7 @@ case "$target" in
       echo "  * User Service (syncthing.service): $(first_line_or inactive systemctl --user is-active syncthing.service)"
     fi
     ;;
-  btop|htop|btop4win)
+  btop|htop)
     echo "Active System Monitor Parameters:"
     for bf in "${XDG_CONFIG_HOME:-$HOME/.config}/btop/btop.conf" "$local_app_data/btop/btop.conf"; do
       if [[ -r "$bf" ]]; then
@@ -4197,12 +4199,12 @@ esac
 # Tool Security & Hardening Check
 echo "Recommendations (advice only; the findings are the tagged lines and quoted file lines above):"
 case "$target" in
-  pacman|yay|paru|makepkg|paccache|pacman-contrib)
+  pacman|yay|makepkg|paccache)
     echo "  * Performance: Set ParallelDownloads = 5 in /etc/pacman.conf; set MAKEFLAGS=\"-j${detected_threads}\" and '!debug' in /etc/makepkg.conf (plus /etc/makepkg.conf.d/rust.conf); COMPRESSZST already uses zstd -T0"
     echo "  * Configuration: Enable Color, ILoveCandy, VerbosePkgLists; configure /etc/conf.d/pacman-contrib + paccache.timer; set yay cleanAfter = true"
     echo "  * Security: Keep DownloadUser = alpm and avoid DisableSandbox*; enforce SigLevel = Required DatabaseOptional (never Never/TrustAll); avoid yay sudoloop = true; audit PKGBUILDs"
     ;;
-  kde|kde-plasma)
+  kde-plasma)
     echo "  * Performance: Reduce or disable AnimationDurationFactor on low-power iGPUs; disable Baloo file indexing when using ripgrep/fd"
     echo "  * Configuration: Wayland session with adaptive TearFree compositing; consistent dark color scheme"
     echo "  * Security: KScreenLocker lock-on-resume enabled; restrict KWallet and ~/.config permissions"
@@ -4227,12 +4229,12 @@ case "$target" in
     echo "  * Configuration: Pair with lazydocker TUI; use rootless ~/.config/docker/daemon.json on Linux or bound WSL2 backend RAM on Windows"
     echo "  * Security: Prefer rootless mode or userns-remap; store registry tokens in OS keychain via credsStore; avoid mounting docker.sock into untrusted containers"
     ;;
-  fd|fdfind)
+  fd)
     echo "  * Performance: fd automatically scales worker threads to logical CPUs; exclude heavy build/cache trees (.git, node_modules, target, .venv)"
     echo "  * Configuration: Maintain shared ignore patterns in ~/.config/fd/ignore paired with ripgrep and fzf"
     echo "  * Security: Enforce 0600 on ~/.config/fd/ignore"
     ;;
-  btop|htop|btop4win)
+  btop|htop)
     inferred_thm=$(infer_theme)
     thm_rec="unify theme (or ask user)"
     [[ -n "$inferred_thm" ]] && thm_rec="unify theme (inferred: $inferred_thm)"
@@ -4255,7 +4257,7 @@ case "$target" in
     echo "  * Configuration: Manage settings in ~/.config/uv/uv.toml; install CLI tools via 'uv tool install'; disable 'uv' in topgrade.toml when managed by mise"
     echo "  * Security: Configure exclude-newer cooldown in uv.toml for supply-chain protection; run 'uv audit' and commit uv.lock"
     ;;
-  python|python3)
+  python)
     echo "  * Performance: Prefer uv for fast dependency resolution and bytecode compilation; evaluate Python 3.15+ '-X lazy_imports' (PYTHON_LAZY_IMPORTS=1) and free-threaded/JIT builds where supported"
     echo "  * Configuration: Isolate project dependencies per virtualenv/uv environment; set PIP_REQUIRE_VIRTUALENV=true (or pip.conf require-virtualenv = true) when EXTERNALLY-MANAGED is absent"
     echo "  * Security: Respect EXTERNALLY-MANAGED protection; set PYTHONSAFEPATH=1; keep PYTHON_HISTORY at 0600; pin dependencies with hashes in lockfiles"

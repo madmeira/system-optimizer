@@ -84,32 +84,6 @@ else
   )
 fi
 
-# Canonical mapping helper
-canonical_name() {
-  local t="$1"
-  case "$t" in
-    wt) echo "windows-terminal" ;;
-    nvim) echo "neovim" ;;
-    rg) echo "ripgrep" ;;
-    ctrld) echo "controld" ;;
-    brave-bin) echo "brave" ;;
-    google-chrome-stable|google-chrome|chromium) echo "chrome" ;;
-    paru) echo "yay" ;;
-    powershell) echo "pwsh" ;;
-    ffprobe) echo "ffmpeg" ;;
-    stremio-linux-shell|stremio-shell|stremio-shell-ng|stremio-enhanced|com.stremio.Stremio) echo "stremio" ;;
-    plasmashell|kwin_wayland|kwin_x11) echo "kde-plasma" ;;
-    mise-en-place|rtx) echo "mise" ;;
-    github-cli|gh) echo "gh" ;;
-    btop4win) echo "btop" ;;
-    python3) echo "python" ;;
-    batcat) echo "bat" ;;
-    fdfind) echo "fd" ;;
-    agy|antigravity-cli|antigravity-ide) echo "antigravity" ;;
-    *) echo "$t" ;;
-  esac
-}
-
 # Helper to test presence of target
 is_target_present() {
   local t="$1"
@@ -192,7 +166,7 @@ is_target_present() {
 detected_browsers_desktop=()
 for item in "${browser_desktop_candidates[@]}"; do
   if is_target_present "$item"; then
-    canon=$(canonical_name "$item")
+    canon=$(canonical_target "$item")
     if [[ " ${detected_browsers_desktop[*]:-} " != *" ${canon} "* ]]; then
       detected_browsers_desktop+=("$canon")
     fi
@@ -203,7 +177,7 @@ done
 detected_pms_runtimes=()
 for item in "${package_runtime_candidates[@]}"; do
   if is_target_present "$item"; then
-    canon=$(canonical_name "$item")
+    canon=$(canonical_target "$item")
     if [[ " ${detected_pms_runtimes[*]:-} " != *" ${canon} "* ]]; then
       detected_pms_runtimes+=("$canon")
     fi
@@ -214,7 +188,7 @@ done
 detected_dev_cli=()
 for item in "${dev_cli_candidates[@]}"; do
   if is_target_present "$item"; then
-    canon=$(canonical_name "$item")
+    canon=$(canonical_target "$item")
     if [[ " ${detected_dev_cli[*]:-} " != *" ${canon} "* ]]; then
       detected_dev_cli+=("$canon")
     fi

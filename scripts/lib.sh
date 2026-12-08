@@ -226,3 +226,50 @@ find_wslconfig() {
   fi
   return 1
 }
+
+# Resolve any target name or alias to its canonical target name.
+canonical_target() {
+  local t="${1:-}"
+  [[ -n "$t" ]] || return 0
+  case "$t" in
+    os) echo "system" ;;
+    hardening|audit) echo "security" ;;
+    all) echo "full" ;;
+    sysctl) echo "kernel" ;;
+    disk|filesystem) echo "storage" ;;
+    swap|zram) echo "memory" ;;
+    governor|power) echo "cpu" ;;
+    systemd|startup) echo "boot" ;;
+    ufw|nftables|firewalld) echo "firewall" ;;
+    sshd) echo "ssh" ;;
+    net) echo "network" ;;
+    systemd-security) echo "sandboxing" ;;
+    pkg-audit|supply-chain) echo "package-audit" ;;
+    wt) echo "windows-terminal" ;;
+    kde|plasmashell|kwin_wayland|kwin_x11) echo "kde-plasma" ;;
+    google-chrome|google-chrome-stable|chromium) echo "chrome" ;;
+    msedge|microsoft-edge|microsoft-edge-stable) echo "edge" ;;
+    brave-browser|brave-bin) echo "brave" ;;
+    mozilla-firefox) echo "firefox" ;;
+    stremio-linux-shell|stremio-shell|stremio-shell-ng|stremio-enhanced|com.stremio.Stremio) echo "stremio" ;;
+    rtx|mise-en-place) echo "mise" ;;
+    pi-agent|agent) echo "pi" ;;
+    agy|antigravity-cli|antigravity-ide) echo "antigravity" ;;
+    nvim) echo "neovim" ;;
+    rust|rustc) echo "cargo" ;;
+    python3|py) echo "python" ;;
+    github-cli) echo "gh" ;;
+    rg) echo "ripgrep" ;;
+    fdfind) echo "fd" ;;
+    batcat) echo "bat" ;;
+    ffprobe) echo "ffmpeg" ;;
+    yt_dlp|ytdlp) echo "yt-dlp" ;;
+    paru) echo "yay" ;;
+    pacman-contrib) echo "paccache" ;;
+    btop4win) echo "btop" ;;
+    sqlite) echo "sqlite3" ;;
+    ctrld) echo "controld" ;;
+    powershell) echo "pwsh" ;;
+    *) printf '%s\n' "$t" ;;
+  esac
+}
