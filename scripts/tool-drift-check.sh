@@ -70,61 +70,6 @@ extract_first_semver_str() {
   fi
 }
 
-is_non_cli_target() {
-  case "$1" in
-    system|security|full|kernel|sysctl|sysctl-security|storage|disk|filesystem|memory|swap|zram|cpu|governor|power|boot|systemd|startup|firewall|ufw|nftables|firewalld|defender|ssh|sshd|execution-policy|uac|network|net|sandboxing|systemd-security|package-audit|pkg-audit|supply-chain|bash|windows-terminal|wt|makepkg|kde|kde-plasma|baloo|winget|powertoys|chrome|edge|brave|firefox|librewolf|falkon|dolphin|kate|konsole|stremio)
-      return 0
-      ;;
-    *)
-      return 1
-      ;;
-  esac
-}
-
-get_verified_baseline() {
-  case "$1" in
-    mise) echo "2026.11" ;;
-    pi) echo "1.5" ;;
-    antigravity) echo "1.5" ;;
-    topgrade) echo "17.16" ;;
-    neovim) echo "0.12" ;;
-    herdr) echo "0.9" ;;
-    lazygit) echo "0.66" ;;
-    fzf) echo "0.75" ;;
-    cargo) echo "1.100" ;;
-    python) echo "3.15" ;;
-    uv) echo "0.13" ;;
-    git) echo "2.56" ;;
-    gh) echo "2.104" ;;
-    starship) echo "1.27" ;;
-    zoxide) echo "0.10" ;;
-    ripgrep) echo "15.2" ;;
-    fd) echo "10.5" ;;
-    eza) echo "0.23" ;;
-    bat) echo "0.26" ;;
-    mpv) echo "0.42" ;;
-    ffmpeg) echo "9.0" ;;
-    zstd) echo "1.5" ;;
-    yt-dlp) echo "2026.10" ;;
-    syncthing) echo "2.1" ;;
-    podman) echo "6.2" ;;
-    docker) echo "28.0" ;;
-    lazydocker) echo "0.25" ;;
-    flatpak) echo "1.18" ;;
-    pacman) echo "7.1" ;;
-    yay) echo "13.1" ;;
-    paccache) echo "1.13" ;;
-    btop) echo "1.4" ;;
-    htop) echo "3.5" ;;
-    sqlite3) echo "3.54" ;;
-    rustdesk) echo "1.5" ;;
-    controld) echo "1.5" ;;
-    pwsh) echo "7.6" ;;
-    wsl) echo "2.6" ;;
-    *) echo "" ;;
-  esac
-}
-
 # Compare major.minor of installed version against baseline; echoes true if ahead, false otherwise
 is_version_ahead() {
   local installed="$1"
@@ -196,7 +141,7 @@ probe_target() {
   local schema_drift=false deprecated_cfg=false
   local findings=()
 
-  baseline="$(get_verified_baseline "$target")"
+  baseline="$(target_baseline "$target")"
   if [[ -z "$baseline" ]]; then
     printf 'not_installed\n' > "$out_dir/status"
     printf 'false\n' > "$out_dir/installed"
@@ -208,61 +153,22 @@ probe_target() {
   fi
 
   local bin="" raw_ver=""
-  case "$target" in
-    mise) bin="$(command -v mise 2>/dev/null || true)" ;;
-    pi) bin="$(command -v pi 2>/dev/null || true)" ;;
-    antigravity)
-      bin="$(command -v agy 2>/dev/null || command -v antigravity 2>/dev/null || true)"
-      [[ -z "$bin" && -x "$HOME/.local/bin/agy" ]] && bin="$HOME/.local/bin/agy"
-      ;;
-    topgrade) bin="$(command -v topgrade 2>/dev/null || true)" ;;
-    neovim) bin="$(command -v nvim 2>/dev/null || true)" ;;
-    herdr) bin="$(command -v herdr 2>/dev/null || true)" ;;
-    lazygit) bin="$(command -v lazygit 2>/dev/null || true)" ;;
-    fzf) bin="$(command -v fzf 2>/dev/null || true)" ;;
-    cargo) bin="$(command -v cargo 2>/dev/null || true)" ;;
-    python)
-      for py_cand in python3 python; do
-        if command -v "$py_cand" >/dev/null 2>&1; then
-          raw_ver=$(run_bounded "$py_cand" --version 2>&1 || true)
-          raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
-          if [[ "$raw_ver" =~ Python[[:space:]]+([0-9]+\.[0-9]+(\.[0-9]+)?) ]]; then
-            bin="$py_cand"
-            version="${BASH_REMATCH[1]}"
-            break
-          fi
+  if [[ "$target" == "python" ]]; then
+    local py_cand
+    for py_cand in $(target_binaries python); do
+      if command -v "$py_cand" >/dev/null 2>&1; then
+        raw_ver=$(run_bounded "$py_cand" --version 2>&1 || true)
+        raw_ver=$(printf '%s' "$raw_ver" | strip_ansi || true)
+        if [[ "$raw_ver" =~ Python[[:space:]]+([0-9]+\.[0-9]+(\.[0-9]+)?) ]]; then
+          bin="$py_cand"
+          version="${BASH_REMATCH[1]}"
+          break
         fi
-      done
-      ;;
-    uv) bin="$(command -v uv 2>/dev/null || true)" ;;
-    git) bin="$(command -v git 2>/dev/null || true)" ;;
-    gh) bin="$(command -v gh 2>/dev/null || true)" ;;
-    starship) bin="$(command -v starship 2>/dev/null || true)" ;;
-    zoxide) bin="$(command -v zoxide 2>/dev/null || true)" ;;
-    ripgrep) bin="$(command -v rg 2>/dev/null || true)" ;;
-    fd) bin="$(command -v fd 2>/dev/null || command -v fdfind 2>/dev/null || true)" ;;
-    eza) bin="$(command -v eza 2>/dev/null || true)" ;;
-    bat) bin="$(command -v bat 2>/dev/null || command -v batcat 2>/dev/null || true)" ;;
-    mpv) bin="$(command -v mpv 2>/dev/null || true)" ;;
-    ffmpeg) bin="$(command -v ffmpeg 2>/dev/null || true)" ;;
-    zstd) bin="$(command -v zstd 2>/dev/null || true)" ;;
-    yt-dlp) bin="$(command -v yt-dlp 2>/dev/null || true)" ;;
-    syncthing) bin="$(command -v syncthing 2>/dev/null || true)" ;;
-    podman) bin="$(command -v podman 2>/dev/null || true)" ;;
-    docker) bin="$(command -v docker 2>/dev/null || true)" ;;
-    lazydocker) bin="$(command -v lazydocker 2>/dev/null || true)" ;;
-    flatpak) bin="$(command -v flatpak 2>/dev/null || true)" ;;
-    pacman) bin="$(command -v pacman 2>/dev/null || true)" ;;
-    yay) bin="$(command -v yay 2>/dev/null || command -v paru 2>/dev/null || true)" ;;
-    paccache) bin="$(command -v paccache 2>/dev/null || true)" ;;
-    btop) bin="$(command -v btop 2>/dev/null || command -v btop4win 2>/dev/null || true)" ;;
-    htop) bin="$(command -v htop 2>/dev/null || true)" ;;
-    sqlite3) bin="$(command -v sqlite3 2>/dev/null || true)" ;;
-    rustdesk) bin="$(command -v rustdesk 2>/dev/null || true)" ;;
-    controld) bin="$(command -v ctrld 2>/dev/null || true)" ;;
-    pwsh) bin="$(command -v pwsh 2>/dev/null || true)" ;;
-    wsl) bin="$(command -v wsl.exe 2>/dev/null || command -v wsl 2>/dev/null || true)" ;;
-  esac
+      fi
+    done
+  else
+    bin="$(target_find_binary "$target" || true)"
+  fi
 
   if [[ -n "$bin" ]]; then
     installed="true"
@@ -803,21 +709,17 @@ probe_target() {
   fi
 }
 
-ALL_TARGETS=(
-  mise pi antigravity topgrade neovim herdr lazygit fzf cargo python uv git gh
-  starship zoxide ripgrep fd eza bat mpv ffmpeg zstd yt-dlp syncthing podman docker
-  lazydocker flatpak pacman yay paccache btop htop sqlite3 rustdesk controld pwsh
-)
-if is_windows || [[ -f "$HOME/.wslconfig" ]]; then
-  ALL_TARGETS+=(wsl)
-fi
+ALL_TARGETS=()
+while IFS= read -r t; do
+  [[ -n "$t" ]] && ALL_TARGETS+=("$t")
+done < <(target_drift_list)
 
 TARGETS=()
 skipped_domain_targets=()
 if [[ ${#POSITIONAL[@]} -gt 0 ]]; then
   for raw_t in "${POSITIONAL[@]}"; do
     canon="$(canonical_target "$raw_t")"
-    if is_non_cli_target "$canon"; then
+    if target_is_non_cli "$canon"; then
       skipped_domain_targets+=("$raw_t")
       continue
     fi

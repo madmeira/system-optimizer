@@ -35,7 +35,7 @@ if is_windows; then
 
   # 4. Web Browsers & Terminal / Desktop on Windows
   browser_desktop_candidates=(
-    "windows-terminal" "wt" "brave" "chrome" "edge" "firefox" "librewolf"
+    "windows-terminal" "brave" "chrome" "edge" "firefox" "librewolf"
   )
 
   # 5. Package Managers & Runtimes on Windows
@@ -45,9 +45,9 @@ if is_windows; then
 
   # 6. Developer Tools & CLI Utilities on Windows
   dev_cli_candidates=(
-    "pwsh" "powershell" "powertoys" "pi" "antigravity" "agy" "bash" "topgrade" "git"
-    "neovim" "nvim" "starship" "bat" "fzf" "ripgrep" "rg" "fd" "eza" "lsd" "lazygit" "lazydocker"
-    "ffmpeg" "mpv" "stremio" "yt-dlp" "btop" "btop4win" "syncthing" "rustdesk" "controld" "ctrld" "zoxide" "sqlite3" "herdr" "gh"
+    "pwsh" "powertoys" "pi" "antigravity" "bash" "topgrade" "git"
+    "neovim" "starship" "bat" "fzf" "ripgrep" "fd" "eza" "lsd" "lazygit" "lazydocker"
+    "ffmpeg" "mpv" "stremio" "yt-dlp" "btop" "syncthing" "rustdesk" "controld" "zoxide" "sqlite3" "herdr" "gh"
   )
 else
   # Linux Package Managers
@@ -66,41 +66,50 @@ else
 
   # Linux Browsers & Desktop
   browser_desktop_candidates=(
-    "brave" "brave-bin" "librewolf" "firefox" "chromium" "falkon" "google-chrome-stable"
-    "plasmashell" "kwin_wayland" "kwin_x11" "dolphin" "kate" "konsole"
+    "brave" "librewolf" "firefox" "chrome" "falkon"
+    "kde-plasma" "dolphin" "kate" "konsole"
   )
 
   # Linux Package Managers & Runtimes
   package_runtime_candidates=(
-    "pacman" "yay" "paru" "makepkg" "paccache" "flatpak" "cargo" "podman" "docker" "mise" "uv" "python3" "python"
+    "pacman" "yay" "makepkg" "paccache" "flatpak" "cargo" "podman" "docker" "mise" "uv" "python"
   )
 
   # Linux Developer Tools & CLI Utilities
   dev_cli_candidates=(
-    "pi" "antigravity" "agy" "bash" "topgrade" "git" "neovim" "nvim" "starship" "bat" "batcat" "fzf" "ripgrep" "rg" "fd" "fdfind"
+    "pi" "antigravity" "bash" "topgrade" "git" "neovim" "starship" "bat" "fzf" "ripgrep" "fd"
     "eza" "lsd" "zoxide" "yazi" "ranger" "broot" "delta" "lazygit" "lazydocker"
-    "ffmpeg" "mpv" "stremio" "stremio-linux-shell" "yt-dlp" "btop" "htop" "syncthing" "sqlite3" "zstd" "pigz"
-    "rustdesk" "controld" "ctrld" "herdr" "gh"
+    "ffmpeg" "mpv" "stremio" "yt-dlp" "btop" "htop" "syncthing" "sqlite3" "zstd" "pigz"
+    "rustdesk" "controld" "herdr" "gh"
   )
 fi
 
 # Helper to test presence of target
 is_target_present() {
-  local t="$1"
-  if command -v "$t" >/dev/null 2>&1; then
-    case "$t" in
-      python|python3) python_ok "$t" || return 1 ;;
-    esac
-    return 0
+  local canon bins b
+  canon="$(canonical_target "$1")"
+  bins="$(target_binaries "$canon")"
+  if [[ -z "$bins" ]] && ! target_is_known "$canon"; then
+    bins="$canon"
   fi
-  case "$t" in
-    antigravity|agy)
-      command -v agy >/dev/null 2>&1 && return 0
+  for b in $bins; do
+    if command -v -- "$b" >/dev/null 2>&1; then
+      if [[ "$canon" == "python" ]]; then
+        if python_ok "$b"; then
+          return 0
+        elif is_windows && [[ "$b" == "python" ]]; then
+          return 1
+        fi
+      else
+        return 0
+      fi
+    fi
+  done
+  case "$canon" in
+    antigravity)
       [[ -x "$HOME/.local/bin/agy" || -d "$HOME/.gemini/antigravity-cli" ]] && return 0
       ;;
-    stremio|stremio-linux-shell)
-      command -v stremio >/dev/null 2>&1 && return 0
-      command -v stremio-linux-shell >/dev/null 2>&1 && return 0
+    stremio)
       if ! is_windows; then
         [[ -d "$HOME/.var/app/com.stremio.Stremio" || -f "$HOME/.stremio-server/server-settings.json" ]] && return 0
         if command -v flatpak >/dev/null 2>&1 && flatpak info com.stremio.Stremio >/dev/null 2>&1; then
@@ -110,8 +119,11 @@ is_target_present() {
       ;;
   esac
   if is_windows; then
-    case "$t" in
-      antigravity|agy)
+    case "$canon" in
+      pwsh)
+        command -v powershell >/dev/null 2>&1 && return 0
+        ;;
+      antigravity)
         [[ -d "$local_app_data/Programs/Antigravity" ]] && return 0
         ;;
       stremio)
@@ -121,10 +133,7 @@ is_target_present() {
            || -d "$local_app_data/Programs/LNV/Stremio" \
            || -f "$roaming_app_data/stremio/stremio-server/server-settings.json" ]] && return 0
         ;;
-      windows-terminal|wt)
-        if command -v wt >/dev/null 2>&1; then
-          return 0
-        fi
+      windows-terminal)
         if [[ -d "$local_app_data/Packages" ]]; then
           # subshell keeps nocaseglob/nullglob from leaking into the rest of the script
           ( shopt -s nocaseglob nullglob; set -- "$local_app_data/Packages/"*WindowsTerminal*; [[ $# -gt 0 ]] ) && return 0
@@ -154,7 +163,7 @@ is_target_present() {
       wsl)
         command -v wsl.exe >/dev/null 2>&1 && return 0
         ;;
-      mise|rtx)
+      mise)
         [[ -x "$local_app_data/bin/mise.exe" || -x "$HOME/.local/bin/mise.exe" || -d "$local_app_data/mise" ]] && return 0
         ;;
     esac

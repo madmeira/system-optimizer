@@ -906,7 +906,7 @@ case "$target" in
     ;;
   wsl)
     echo "Category: Subsystem & Virtualization / Windows Subsystem for Linux (WSL)"
-    wsl_bin=$(command -v wsl 2>/dev/null || command -v wsl.exe 2>/dev/null || echo "")
+    wsl_bin=$(target_find_binary wsl || true)
     echo "Binary: ${wsl_bin:-/c/Windows/System32/wsl.exe}"
     wsl_ver=$(wsl.exe --version 2>/dev/null | tr -d '\0\r' || true)
     # without WSL, wsl.exe prints its help text (translated, but it always names "wsl.exe")
@@ -1218,10 +1218,7 @@ PY
     ;;
   antigravity)
     echo "Category: Agent Harness / Google Antigravity (agy)"
-    agy_bin=$(command -v agy 2>/dev/null || command -v antigravity 2>/dev/null || echo "")
-    if [[ -z "$agy_bin" && -x "$HOME/.local/bin/agy" ]]; then
-      agy_bin="$HOME/.local/bin/agy"
-    fi
+    agy_bin=$(target_find_binary antigravity || true)
     echo "Binary: ${agy_bin:-Not found on PATH}"
     agy_ver="unknown"
     if [[ -n "$agy_bin" ]]; then
@@ -1403,7 +1400,7 @@ PY
     ;;
   controld)
     echo "Category: Network & DNS / Control D Encrypted Resolver Daemon"
-    ctrld_bin=$(command -v ctrld 2>/dev/null || command -v controld 2>/dev/null || echo "")
+    ctrld_bin=$(target_find_binary controld || true)
     echo "Binary: ${ctrld_bin:-Not installed}"
     if [[ -n "$ctrld_bin" ]]; then
       ctrld_ver=$(first_clean_line_or "" "$ctrld_bin" version)
@@ -2208,7 +2205,7 @@ PY
     ;;
   ripgrep)
     echo "Category: Search Utility / ripgrep (rg)"
-    rg_bin=$(command -v rg 2>/dev/null || command -v ripgrep 2>/dev/null || echo "")
+    rg_bin=$(target_find_binary ripgrep || true)
     echo "Binary: ${rg_bin:-Not installed}"
     if [[ -n "$rg_bin" ]]; then
       rg_ver=$(first_clean_line_or "unknown" "$rg_bin" --version)
@@ -2407,7 +2404,7 @@ PY
     ;;
   neovim)
     echo "Category: Modal Text Editor / Neovim"
-    nv_bin=$(command -v nvim 2>/dev/null || command -v neovim 2>/dev/null || echo "")
+    nv_bin=$(target_find_binary neovim || true)
     echo "Binary: ${nv_bin:-Not installed}"
     if [[ -n "$nv_bin" ]]; then
       nv_ver=$(first_clean_line_or "unknown" "$nv_bin" --version)
@@ -2597,7 +2594,7 @@ PY
     ;;
   bat)
     echo "Category: Syntax Pager / bat"
-    bat_bin=$(command -v bat 2>/dev/null || command -v batcat 2>/dev/null || echo "")
+    bat_bin=$(target_find_binary bat || true)
     echo "Binary: ${bat_bin:-Not installed}"
     if [[ -n "$bat_bin" ]]; then
       bat_ver=$(first_clean_line_or "unknown" "$bat_bin" --version)
@@ -3415,7 +3412,7 @@ PY
     if is_windows; then
       browser_report_win chrome.exe "$local_app_data/Google/Chrome/User Data" 'HKLM:\SOFTWARE\Policies\Google\Chrome'
     else
-      browser_report_linux "$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
+      browser_report_linux "$(target_find_binary chrome || true)"
       browser_policy_linux /etc/opt/chrome/policies/managed /etc/chromium/policies/managed
     fi
     echo "Recommendations (advice only; the findings are the tagged lines and quoted file lines above):"
@@ -3430,7 +3427,7 @@ PY
     if is_windows; then
       browser_report_win msedge.exe "$local_app_data/Microsoft/Edge/User Data" 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
     else
-      browser_report_linux "$(command -v microsoft-edge-stable || command -v microsoft-edge || true)"
+      browser_report_linux "$(target_find_binary edge || true)"
       browser_policy_linux /etc/opt/edge/policies/managed
     fi
     echo "Recommendations (advice only; the findings are the tagged lines and quoted file lines above):"
@@ -3445,7 +3442,7 @@ PY
     if is_windows; then
       browser_report_win brave.exe "$local_app_data/BraveSoftware/Brave-Browser/User Data" 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'
     else
-      browser_report_linux "$(command -v brave-browser || command -v brave || true)"
+      browser_report_linux "$(target_find_binary brave || true)"
       browser_policy_linux /etc/brave/policies/managed
       brave_flags="${XDG_CONFIG_HOME:-$HOME/.config}/brave-flags.conf"
       if [[ -f "$brave_flags" ]]; then
@@ -3741,19 +3738,7 @@ case "$target" in
   *) echo "Category: Package / Tool ($target)" ;;
 esac
 
-binary_lookup="$target"
-case "$target" in
-  kde-plasma) binary_lookup="plasmashell" ;;
-  baloo) binary_lookup="balooctl6" ;;
-  paccache) binary_lookup="paccache" ;;
-  yay) binary_lookup="paru" ;;   # detect-targets.sh folds paru into yay: a paru-only host must still resolve
-  fd) binary_lookup="fdfind" ;;
-  btop) binary_lookup="btop4win" ;;
-  bat) binary_lookup="batcat" ;;
-  python) binary_lookup="python3" ;;
-esac
-
-bin_path=$(command -v -- "$target" 2>/dev/null || command -v -- "$binary_lookup" 2>/dev/null || echo "")
+bin_path="$(target_find_binary "$target" || true)"
 
 if [[ -z "$bin_path" ]]; then
   echo "Status: NOT FOUND IN PATH"

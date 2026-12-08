@@ -105,6 +105,10 @@ jobs:
         shell: bash
         run: bash tests/target-aliases.sh
 
+      - name: Target Registry Functions Test
+        shell: bash
+        run: bash tests/target-registry.sh
+
       - name: Repository & Skill Metadata Consistency Test
         shell: bash
         run: bash tests/repo-consistency.sh
