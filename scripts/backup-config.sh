@@ -6,16 +6,15 @@
 # who can also edit the .meta file.
 set -euo pipefail
 
-BACKUP_ROOT="${XDG_CONFIG_HOME:-$HOME/.config}/system-optimizer/backups"
+LIB="$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+if [[ ! -f "$LIB" ]]; then
+  echo "Error: $LIB not found; copy the whole skill folder, not a single script." >&2
+  exit 1
+fi
+# shellcheck source=lib.sh
+source "$LIB"
 
-normalize_path() {
-  local p="$1"
-  if command -v cygpath >/dev/null 2>&1; then
-    cygpath -u "$p" 2>/dev/null || echo "$p"
-  else
-    echo "$p" | sed 's#\\#/#g'
-  fi
-}
+BACKUP_ROOT="${XDG_CONFIG_HOME:-$HOME/.config}/system-optimizer/backups"
 
 # Trim leading/trailing whitespace; quotes and backslashes are kept as they are.
 trim() {
@@ -71,7 +70,7 @@ read_original_path() {
     echo "Error: no Original-Path in $meta" >&2
     return 1
   fi
-  validate_dest_path "$(normalize_path "$raw")"
+  validate_dest_path "$(win_path_unix "$raw")"
 }
 
 # Compare the SHA256 recorded in the .meta with the backup file. Refuse when it cannot be verified.
@@ -187,9 +186,9 @@ fi
 
 # Diff mode
 if [[ "$cmd" == "--diff" ]]; then
-  backup_file=$(normalize_path "${2:-}")
+  backup_file=$(win_path_unix "${2:-}")
   current_file="${3:-}"
-  [[ -n "$current_file" ]] && current_file=$(normalize_path "$current_file")
+  [[ -n "$current_file" ]] && current_file=$(win_path_unix "$current_file")
 
   if [[ -z "$backup_file" || ! -f "$backup_file" ]]; then
     echo "Error: Backup file not found: '$backup_file'" >&2
@@ -213,9 +212,9 @@ fi
 
 # Restore mode
 if [[ "$cmd" == "--restore" ]]; then
-  backup_file=$(normalize_path "${2:-}")
+  backup_file=$(win_path_unix "${2:-}")
   dest_file="${3:-}"
-  [[ -n "$dest_file" ]] && dest_file=$(normalize_path "$dest_file")
+  [[ -n "$dest_file" ]] && dest_file=$(win_path_unix "$dest_file")
   meta_file="${backup_file}.meta"
 
   if [[ -z "$backup_file" || ! -f "$backup_file" ]]; then
@@ -325,7 +324,7 @@ if [[ $# -gt 3 ]] || { [[ $# -eq 3 ]] && { [[ "$2" == */* ]] || [[ -f "$2" ]]; }
   exit 0
 fi
 
-config_path=$(normalize_path "$1")
+config_path=$(win_path_unix "$1")
 target_name="${2:-general}"
 validate_target_name "$target_name" || exit 1
 desc="${3:-Auto-backup before optimization}"

@@ -227,13 +227,6 @@ cfg_perm_tag() {
   fi
 }
 
-# Strip ANSI CSI escape sequences and CR/NUL from CLI output
-strip_ansi() {
-  local esc
-  esc=$(printf '\033')
-  tr -d '\0\r' | sed -E "s/${esc}\\[[0-9;]*[[:alpha:]]//g"
-}
-
 # Run a command and print its first non-blank ANSI-stripped stdout line, or $1 default (SIGPIPE-safe under pipefail).
 first_clean_line_or() {
   local default="$1" raw line
@@ -241,28 +234,6 @@ first_clean_line_or() {
   raw=$("$@" 2>/dev/null || true)
   line=$(printf '%s\n' "$raw" | strip_ansi | awk 'NF && !found { out=$0; found=1 } END { if (found) printf "%s", out }')
   printf '%s' "${line:-$default}"
-}
-
-# Return 0 if any .lua file under $1 sets automatic_installation inside a mason-lspconfig spec/setup block.
-has_mason_lspconfig_deprecated() {
-  local dir="$1" f
-  while IFS= read -r f; do
-    [[ -f "$f" ]] || continue
-    if awk '
-      /^[[:space:]]*--/ { next }
-      {
-        line = $0
-        sub(/[[:space:]]*--.*$/, "", line)
-        if (line ~ /mason-lspconfig/) { in_mlsp = 1 }
-        else if (line ~ /["'\''][[:alnum:]_.-]+\/[[:alnum:]_.-]+["'\'']/ || line ~ /mason-(tool-installer|nvim-dap|null-ls)/) { in_mlsp = 0 }
-        if (in_mlsp && line ~ /automatic_installation[[:space:]]*=/) { found = 1; exit }
-      }
-      END { exit !found }
-    ' "$f" 2>/dev/null; then
-      return 0
-    fi
-  done < <(grep -RIl --include='*.lua' --exclude-dir=.git 'automatic_installation' "$dir" 2>/dev/null || true)
-  return 1
 }
 
 # Print the value of key $3 in [section] $2 of an INI/KConfig file $1 (KDE rc files, Falkon settings.ini).
@@ -485,8 +456,9 @@ case "$target" in
       os_build=$(run_ps '(Get-CimInstance Win32_OperatingSystem).BuildNumber' 2>/dev/null || echo "unknown")
       echo "Windows Kernel Version: NT $os_ver (Build $os_build)"
       echo "Note: Sysctl parameters apply inside Linux environments and WSL distributions."
-      if [[ -f "$HOME/.wslconfig" ]]; then
-        echo "Global WSL Kernel Configuration: $HOME/.wslconfig [EXISTS]"
+      wsl_cfg="$(find_wslconfig 2>/dev/null || true)"
+      if [[ -n "$wsl_cfg" ]]; then
+        echo "Global WSL Kernel Configuration: $wsl_cfg [EXISTS]"
       fi
     else
       echo "Category: System Core / Kernel & Sysctl"
@@ -945,19 +917,11 @@ case "$target" in
     echo "Version: $wsl_ver"
 
     echo "Discovered Configuration Files:"
-    wsl_cfg_candidates=("$HOME/.wslconfig" "/etc/wsl.conf")
-    if [[ -n "${USERPROFILE:-}" ]]; then
-      wsl_cfg_candidates+=("${USERPROFILE}/.wslconfig")
-      if command -v cygpath >/dev/null 2>&1; then
-        wsl_cfg_candidates+=("$(cygpath -u "$USERPROFILE" 2>/dev/null)/.wslconfig")
-      fi
-    fi
-    if command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
-      win_prof=$(cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r\n' || echo "")
-      if [[ -n "$win_prof" ]]; then
-        wsl_cfg_candidates+=("$(wslpath -u "$win_prof" 2>/dev/null)/.wslconfig")
-      fi
-    fi
+    wsl_cfg_candidates=()
+    while IFS= read -r p; do
+      [[ -n "$p" ]] && wsl_cfg_candidates+=("$p")
+    done < <(wslconfig_candidates)
+    wsl_cfg_candidates+=("/etc/wsl.conf")
     for f in "${wsl_cfg_candidates[@]}"; do
       [[ -f "$f" ]] && echo "  - [EXISTS] $f"
     done
@@ -976,13 +940,7 @@ case "$target" in
       done <<< "$wsl_list"
     fi
 
-    wsl_conf_file=""
-    for candidate in "${wsl_cfg_candidates[@]}"; do
-      if [[ -f "$candidate" && "$candidate" == *".wslconfig" ]]; then
-        wsl_conf_file="$candidate"
-        break
-      fi
-    done
+    wsl_conf_file="$(find_wslconfig 2>/dev/null || true)"
     if [[ -n "$wsl_conf_file" ]]; then
       echo "Current $wsl_conf_file Parameters:"
       grep -E 'memory|processors|swap|autoMemoryReclaim|sparseVhd|dnsTunneling|networkingMode|firewall' "$wsl_conf_file" 2>/dev/null | while read -r line; do

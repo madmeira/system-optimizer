@@ -143,3 +143,86 @@ ps_json_bool() {
   raw=$(printf '%s' "$json" | grep -oE "\"${key}\"[[:space:]]*:[[:space:]]*(true|false)" | head -n 1 | grep -oE '(true|false)$' || true)
   printf '%s' "${raw:-$default}"
 }
+
+# Strip ANSI CSI escape sequences, NUL bytes, and CR from CLI output.
+strip_ansi() {
+  local esc
+  esc=$(printf '\033')
+  tr -d '\0\r' | sed -E "s/${esc}\\[[0-9;]*[A-Za-z]//g"
+}
+
+# Return 0 if any .lua file under $1 sets automatic_installation inside a mason-lspconfig spec/setup block.
+has_mason_lspconfig_deprecated() {
+  local dir="$1" f
+  while IFS= read -r f; do
+    [[ -f "$f" ]] || continue
+    if awk '
+      /^[[:space:]]*--/ { next }
+      {
+        line = $0
+        sub(/[[:space:]]*--.*$/, "", line)
+        if (line ~ /mason-lspconfig/) { in_mlsp = 1 }
+        else if (line ~ /["'\''][[:alnum:]_.-]+\/[[:alnum:]_.-]+["'\'']/ || line ~ /mason-(tool-installer|nvim-dap|null-ls)/) { in_mlsp = 0 }
+        if (in_mlsp && line ~ /automatic_installation[[:space:]]*=/) { found = 1; exit }
+      }
+      END { exit !found }
+    ' "$f" 2>/dev/null; then
+      return 0
+    fi
+  done < <(grep -RIl --include='*.lua' --exclude-dir=.git 'automatic_installation' "$dir" 2>/dev/null || true)
+  return 1
+}
+
+# Print deduplicated .wslconfig candidate paths in POSIX-first order (one per line).
+wslconfig_candidates() {
+  local -A seen=()
+  local c norm_up wsl_prof wsl_u
+  _emit_wsl_cand() {
+    local p="$1"
+    [[ -n "$p" && -z "${seen[$p]:-}" ]] || return 0
+    seen["$p"]=1
+    printf '%s\n' "$p"
+  }
+  _emit_wsl_cand "$HOME/.wslconfig"
+  if [[ -n "${USERPROFILE:-}" ]]; then
+    norm_up="$(win_path_unix "$USERPROFILE")"
+    [[ -n "$norm_up" ]] && _emit_wsl_cand "$norm_up/.wslconfig"
+    [[ "$USERPROFILE" != "$norm_up" ]] && _emit_wsl_cand "$USERPROFILE/.wslconfig"
+  fi
+  if command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
+    wsl_prof="$(cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r\n' || true)"
+    if [[ -n "$wsl_prof" ]]; then
+      wsl_u="$(wslpath -u "$wsl_prof" 2>/dev/null || true)"
+      [[ -n "$wsl_u" ]] && _emit_wsl_cand "$wsl_u/.wslconfig"
+    fi
+  fi
+  unset -f _emit_wsl_cand
+}
+
+# Print the first existing .wslconfig file, checking local paths before spawning cmd.exe/wslpath.
+find_wslconfig() {
+  local c norm_up wsl_prof wsl_u
+  local fast_cands=("$HOME/.wslconfig")
+  if [[ -n "${USERPROFILE:-}" ]]; then
+    norm_up="$(win_path_unix "$USERPROFILE")"
+    [[ -n "$norm_up" ]] && fast_cands+=("$norm_up/.wslconfig")
+    [[ "$USERPROFILE" != "$norm_up" ]] && fast_cands+=("$USERPROFILE/.wslconfig")
+  fi
+  for c in "${fast_cands[@]}"; do
+    if [[ -f "$c" ]]; then
+      printf '%s\n' "$c"
+      return 0
+    fi
+  done
+  if command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
+    wsl_prof="$(cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r\n' || true)"
+    if [[ -n "$wsl_prof" ]]; then
+      wsl_u="$(wslpath -u "$wsl_prof" 2>/dev/null || true)"
+      if [[ -n "$wsl_u" && -f "$wsl_u/.wslconfig" ]]; then
+        printf '%s\n' "$wsl_u/.wslconfig"
+        return 0
+      fi
+    fi
+  fi
+  return 1
+}
