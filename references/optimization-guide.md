@@ -532,6 +532,7 @@ appendWindowsPath=true
   "npm:bash-language-server" = "latest"
   "npm:markdownlint-cli2" = "latest"
   "npm:markdown-toc" = "latest"
+  "dotnet:roslyn-language-server" = "latest"
   "github:Samsung/netcoredbg" = "latest"
   ```
 
@@ -647,7 +648,7 @@ The combination of `topgrade` and `mise` forms the foundational modern workstati
 
   -- 2. Mise shims prepended + Mason bin appended on PATH:
   --    Ensures Mise shims take priority even when launched from GUI/desktop,
-  --    while editor-only Mason adapters (roslyn, codelldb, js-debug-adapter)
+  --    while editor-only Mason adapters (codelldb, js-debug-adapter)
   --    remain immediately discoverable before mason.nvim lazy-loads.
   local is_win = vim.fn.has("win32") == 1
   local sep = is_win and ";" or ":"
@@ -687,7 +688,7 @@ The combination of `topgrade` and `mise` forms the foundational modern workstati
   - *Configuration*:
     - Integrate with system clipboard (`win32yank`/`powershell` on Windows, `wl-clipboard`/`xclip` on Linux).
     - **Neovim `0.11` / `0.12` Native LSP & `vim.pack`**: For non-LazyVim setups, migrate deprecated `require("lspconfig").<server>.setup()` calls to native `vim.lsp.config("<server>", { ... })` + `vim.lsp.enable("<server>")` (Neovim `0.12` also adds built-in `vim.pack`).
-    - Single-source LSP, linter, formatter, and debugger provisioning via `mise` (`aqua:`, `go:`, `npm:`, `github:` backends), locking `mason.nvim` strictly to editor-only VSIX/custom-registry bundles (`codelldb`, `js-debug-adapter`, `roslyn`).
+    - Single-source LSP, linter, formatter, and debugger provisioning via `mise` (`aqua:`, `go:`, `npm:`, `dotnet:`, `github:` backends), locking `mason.nvim` strictly to editor-only VSIX/custom-registry bundles (`codelldb`, `js-debug-adapter`).
     - Async `DirChanged` + `VimEnter` hook running `mise env --json` to dynamically sync project `.mise.toml` `[env]` variables (`GOPATH`, `JAVA_HOME`, virtualenvs, custom project vars) when switching projects inside a running Neovim instance.
     - **LazyVim `v15` / `v16+` & Modern Plugin Hygiene**:
       - **`nvim-treesitter` (`main` branch rewrite)**: Never call `require("nvim-treesitter.configs").setup(opts)` (removed in the `main` branch rewrite; LazyVim `16.x` uses native `vim.treesitter.start` and requires Neovim `>= 0.12` for unpinned `main`). Use `opts_extend = { "ensure_installed" }` with `opts = { ensure_installed = { ... } }` and ensure `tree-sitter` CLI (`>= 0.26.1`) is installed.
@@ -709,6 +710,7 @@ The integration between Neovim and Mise establishes a unified, reproducible deve
 │  go:golang.org/x/tools/gopls      go:golang.org/x/tools/cmd/goimports            │
 │  npm:@vtsls/language-server       npm:vscode-langservers-extracted               │
 │  npm:pyright  npm:markdownlint-cli2  npm:markdown-toc  github:Samsung/netcoredbg │
+│  dotnet:roslyn-language-server                                                   │
 └────────────────────────────────────────┬─────────────────────────────────────────┘
                                          │
                      ┌───────────────────┴───────────────────┐
@@ -731,9 +733,10 @@ The integration between Neovim and Mise establishes a unified, reproducible deve
      - *Aqua Registry (cryptographically verified binaries)*: `aqua:LuaLS/lua-language-server`, `aqua:JohnnyMorganz/StyLua`, `aqua:mvdan/sh` (`shfmt`), `aqua:koalaman/shellcheck`, `aqua:astral-sh/ruff`, `aqua:mvdan/gofumpt`, `aqua:golangci/golangci-lint`, `aqua:artempyanykh/marksman`, `aqua:tamasfe/taplo`.
      - *Go Backend*: `go:golang.org/x/tools/gopls`, `go:golang.org/x/tools/cmd/goimports` (plus `dlv` via Go/system).
      - *NPM Backend*: `npm:@vtsls/language-server`, `npm:vscode-langservers-extracted` (`vscode-json-language-server`, `vscode-eslint-language-server`), `npm:pyright`, `npm:bash-language-server`, `npm:markdownlint-cli2`, `npm:markdown-toc`.
+     - *.NET (`dotnet:`) Backend*: `dotnet:roslyn-language-server` (for `roslyn.nvim`; on Windows with `windows_shim_mode = "exe"`, resolve `vim.fn.exepath("roslyn-language-server")` in `vim.lsp.config("roslyn", { cmd = ... })` since `roslyn.nvim` defaults to `roslyn-language-server.cmd`).
      - *GitHub Releases Backend*: `github:Samsung/netcoredbg` (C#/.NET debugger).
      - *Toolchain Built-ins*: `rust = { version = "stable", components = "rust-analyzer" }` (IMPORTANT: `rustup`'s default profile only installs `cargo`/`clippy`/`rustfmt` and creates a proxy symlink `~/.cargo/bin/rust-analyzer -> rustup`; without `components = "rust-analyzer"`, invoking `~/.local/share/mise/shims/rust-analyzer` triggers `rust-analyzer is unavailable for the active toolchain -> falling back to mise/shims/rust-analyzer -> error: infinite recursion detected`).
-   - **Editor-Only Packages Retained in Mason**: Reserve Mason strictly for VSIX bundles or custom-registry editor adapters that do not belong in global CLI toolchains: `codelldb` (C/C++/Rust LLDB VSIX), `js-debug-adapter` (VSCode JS DAP bundle), and `roslyn` (from `github:Crashdummyy/mason-registry`). Uninstall all migrated packages from `~/.local/share/nvim/mason/packages/`.
+   - **Editor-Only Packages Retained in Mason**: Reserve Mason strictly for VSIX bundles or editor adapters that do not belong in global CLI toolchains: `codelldb` (C/C++/Rust LLDB VSIX) and `js-debug-adapter` (VSCode JS DAP bundle). Uninstall all migrated packages (including `roslyn`) from `~/.local/share/nvim/mason/packages/`.
    - **Recommended `lua/plugins/mason.lua` Configuration**:
      ```lua
      return {
@@ -744,12 +747,10 @@ The integration between Neovim and Mise establishes a unified, reproducible deve
            PATH = "append", -- Mise shims take priority; Mason acts strictly as fallback
            registries = {
              "github:mason-org/mason-registry",
-             "github:Crashdummyy/mason-registry", -- If using roslyn.nvim
            },
            ensure_installed = {
              "codelldb",
              "js-debug-adapter",
-             "roslyn",
            },
          },
        },
@@ -812,7 +813,7 @@ The integration between Neovim and Mise establishes a unified, reproducible deve
    - When workstation maintenance runs via `topgrade`:
      1. Topgrade executes the `[mise]` update step with `bump = true`, updating language servers, linters, and formatters to latest upstream stable releases.
      2. Topgrade executes `mise reshim` via `[post_commands]`.
-     3. Neovim automatically picks up updated language servers upon next launch or `:LspRestart`, while `MasonUpdateAll` only needs to check the 2–3 remaining editor-only adapters.
+     3. Neovim automatically picks up updated language servers upon next launch or `:LspRestart`, while `MasonUpdateAll` only needs to check the 1–2 remaining editor-only adapters.
 ### Syntax Pager & Fuzzy Finder (`bat` + `fzf`)
 - **`bat` (`0.26+`) Tuning (`$(bat --config-file)` / `$BAT_CONFIG_PATH` / `~/.config/bat/config`)**:
   - *Performance*: Set `--paging=never` when used as a sub-pager for lazygit or git diff; run `bat cache --build` **only** when custom `.tmTheme`/`.sublime-syntax` files exist under `$(bat --config-dir)/{themes,syntaxes}`. Validate with `bat --diagnostic`.
