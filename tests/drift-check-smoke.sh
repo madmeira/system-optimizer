@@ -34,13 +34,24 @@ case "$(uname -s)" in
     ;;
 esac
 
+EMPTY_PATH="$WORK/emptybin"
+ISOLATED_BASH="$WORK/emptybin/bash"
+if ! env -i PATH="$EMPTY_PATH" SYSTEMROOT="${SYSTEMROOT:-}" WINDIR="${WINDIR:-}" "$ISOLATED_BASH" -c true >/dev/null 2>&1; then
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      EMPTY_PATH="/usr/bin:/bin"
+      ISOLATED_BASH="/usr/bin/bash"
+      ;;
+  esac
+fi
+
 run_isolated() {
   local path_val="$1"
   shift
   env -i "${SO_TEST_ENV[@]}" PATH="$path_val" HOME="$WORK/home" USERPROFILE="$WORK/home" \
     LOCALAPPDATA="$WORK/appdata/Local" APPDATA="$WORK/appdata/Roaming" LANG=C \
     SYSTEMROOT="${SYSTEMROOT:-}" WINDIR="${WINDIR:-}" MSYS2_ARG_CONV_EXCL="*" \
-    "$WORK/emptybin/bash" "$@"
+    "$ISOLATED_BASH" "$@"
 }
 
 # 1. --help exits 0; unknown option exits 2
@@ -55,7 +66,7 @@ bash "$DRIFT" --definitely-invalid-flag > /dev/null 2>&1 || rc=$?
 echo "ok   - CLI argument validation (--help=0, invalid=2)"
 
 # 2. Clean environment with no tracked tools installed -> all not_installed, valid JSON
-empty_json="$(run_isolated "$WORK/emptybin" "$DRIFT" --json)"
+empty_json="$(run_isolated "$EMPTY_PATH" "$DRIFT" --json)"
 "$PY" - "$empty_json" <<'PYEOF'
 import json, sys
 data = json.loads(sys.argv[1])
@@ -173,7 +184,7 @@ return {
 }
 EOF
 
-mock_json="$(run_isolated "$WORK/mockbin:$WORK/emptybin" "$DRIFT" --json rg fd bat mise)"
+mock_json="$(run_isolated "$WORK/mockbin:$EMPTY_PATH" "$DRIFT" --json rg fd bat mise)"
 "$PY" - "$mock_json" <<'PYEOF'
 import json, sys
 data = json.loads(sys.argv[1])
@@ -189,7 +200,7 @@ s = data["summary"]
 assert (s["verified"], s["version_ahead"], s["schema_drift"], s["deprecated_config"]) == (1, 1, 1, 1), f"bad summary: {s}"
 PYEOF
 
-mock_txt="$(run_isolated "$WORK/mockbin:$WORK/emptybin" "$DRIFT" rg fd bat mise)"
+mock_txt="$(run_isolated "$WORK/mockbin:$EMPTY_PATH" "$DRIFT" rg fd bat mise)"
 for expected in "[VERIFIED]" "[VERSION AHEAD]" "[SCHEMA DRIFT]" "[DEPRECATED CONFIG]"; do
   if [[ "$mock_txt" != *"$expected"* ]]; then
     echo "FAIL - human output missing tag $expected" >&2
@@ -199,7 +210,7 @@ done
 echo "ok   - VERIFIED, VERSION AHEAD, SCHEMA DRIFT, and DEPRECATED CONFIG verified"
 
 # 4. Alias resolution (rg -> ripgrep, nvim -> neovim, ctrld -> controld, agy -> antigravity), mason scoping, and domain-target skip
-alias_json="$(run_isolated "$WORK/mockbin:$WORK/emptybin" "$DRIFT" --json rg nvim ctrld agy storage firefox)"
+alias_json="$(run_isolated "$WORK/mockbin:$EMPTY_PATH" "$DRIFT" --json rg nvim ctrld agy storage firefox)"
 "$PY" - "$alias_json" <<'PYEOF'
 import json, sys
 data = json.loads(sys.argv[1])
@@ -211,7 +222,7 @@ assert by_name["antigravity"]["status"] == "verified", f"expected antigravity ve
 PYEOF
 mkdir -p "$WORK/home/.gemini/config"
 printf '{"mcpServers":{"legacy":{"serverUrl":"https://example.com/sse","type":"sse"}}}\n' > "$WORK/home/.gemini/config/mcp_config.json"
-agy_dep_json="$(run_isolated "$WORK/mockbin:$WORK/emptybin" "$DRIFT" --json agy)"
+agy_dep_json="$(run_isolated "$WORK/mockbin:$EMPTY_PATH" "$DRIFT" --json agy)"
 "$PY" - "$agy_dep_json" <<'PYEOF'
 import json, sys
 data = json.loads(sys.argv[1])
@@ -224,7 +235,7 @@ echo "ok   - aliases (rg, nvim, ctrld, agy), antigravity MCP drift, mason-lspcon
 
 mkdir -p "$WORK/home/.config/mpv"
 printf 'vo=gpu-next\ntone-mapping-desaturate = 0.5\n' > "$WORK/home/.config/mpv/mpv.conf"
-media_json="$(run_isolated "$WORK/mockbin:$WORK/emptybin" "$DRIFT" --json mpv ffmpeg zstd falkon dolphin kate konsole chromium stremio)"
+media_json="$(run_isolated "$WORK/mockbin:$EMPTY_PATH" "$DRIFT" --json mpv ffmpeg zstd falkon dolphin kate konsole chromium stremio)"
 "$PY" - "$media_json" <<'PYEOF'
 import json, sys
 data = json.loads(sys.argv[1])
@@ -237,7 +248,7 @@ assert by_name["ffmpeg"]["status"] == "verified" and by_name["ffmpeg"]["installe
 assert by_name["zstd"]["status"] == "verified" and by_name["zstd"]["installed_version"] == "1.5.7", f"bad zstd: {by_name['zstd']}"
 PYEOF
 printf 'vo=gpu\ntone-mapping=bt.2446a\n' > "$WORK/home/.config/mpv/mpv.conf"
-gpu_tm_json="$(run_isolated "$WORK/mockbin:$WORK/emptybin" "$DRIFT" --json mpv)"
+gpu_tm_json="$(run_isolated "$WORK/mockbin:$EMPTY_PATH" "$DRIFT" --json mpv)"
 "$PY" - "$gpu_tm_json" <<'PYEOF'
 import json, sys
 data = json.loads(sys.argv[1])
@@ -245,7 +256,7 @@ by_name = {t["target"]: t for t in data["targets"]}
 assert by_name["mpv"]["status"] == "deprecated_config", f"expected mpv deprecated_config for vo=gpu+bt.2446a, got {by_name['mpv']}"
 assert any("vo=gpu-next-only tone-mapping" in f for f in by_name["mpv"]["findings"]), f"missing vo=gpu tone-mapping finding: {by_name['mpv']}"
 PYEOF
-media_txt="$(run_isolated "$WORK/mockbin:$WORK/emptybin" "$DRIFT" ffmpeg zstd falkon dolphin kate konsole chromium stremio)"
+media_txt="$(run_isolated "$WORK/mockbin:$EMPTY_PATH" "$DRIFT" ffmpeg zstd falkon dolphin kate konsole chromium stremio)"
 [[ "$media_txt" == *"Skipped OS/GUI domain targets (no standalone CLI schema): falkon dolphin kate konsole chromium stremio"* ]] || {
   echo "FAIL - tool-drift-check did not skip GUI targets cleanly: $media_txt" >&2
   exit 1
